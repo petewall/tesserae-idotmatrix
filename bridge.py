@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import asyncio
-from io import BytesIO
 import os
 import tempfile
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -14,6 +14,7 @@ import httpx
 from idotmatrix import IDotMatrixClient, ScreenSize
 from PIL import Image
 
+from version import __version__
 
 DEVICE_ID = os.getenv("TESSERAE_DEVICE_ID", "idotmatrix_64x64")
 DEVICE_KIND = os.getenv("TESSERAE_KIND", "pi_png_client")
@@ -57,7 +58,7 @@ async def register(
             "rotation": 0,
             "gamut": "rgb24",
             "name": device_name,
-            "fw_version": "poc-0.1.0",
+            "fw_version": __version__,
         },
     )
     response.raise_for_status()

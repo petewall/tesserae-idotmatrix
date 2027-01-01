@@ -64,3 +64,25 @@ python -m unittest discover -s tests -v
 
 The integration test uses an in-memory Tesserae HTTP server and a fake display,
 so it does not require a running Tesserae instance or Bluetooth hardware.
+
+## Linting and releases
+
+Install the development dependencies with:
+
+```sh
+python -m pip install -r requirements-dev.txt
+```
+
+CI runs `ruff check .` and the unit/integration tests on pushes to `main` and
+pull requests. Dependabot checks Python and GitHub Actions dependencies weekly.
+
+The project version is in [version.py](version.py). To cut a release, update
+`__version__`, commit the change, create the matching `vX.Y.Z` tag, and push it:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow verifies the tag against `version.py` and creates a GitHub
+release with generated release notes.
