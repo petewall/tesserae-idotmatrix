@@ -27,3 +27,14 @@ jobs:
         run: ruff check .
       - name: Run unit and integration tests
         run: python -m unittest discover -s tests -v
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Test Go spike
+        working-directory: go
+        run: go test ./...
+      - name: Vet Go spike
+        working-directory: go
+        run: go vet ./...

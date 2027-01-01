@@ -65,6 +65,13 @@ python -m unittest discover -s tests -v
 The integration test uses an in-memory Tesserae HTTP server and a fake display,
 so it does not require a running Tesserae instance or Bluetooth hardware.
 
+## Go spike
+
+A parallel Go implementation lives in [`go/`](go/README.md). It uses the
+iDotMatrix protocol package from the 64×64 Go reference implementation and can
+be cross-compiled for the Pi without a Python runtime. The Go tests use a fake
+display and a local HTTP test server.
+
 ## Linting and releases
 
 Install the development dependencies with:
