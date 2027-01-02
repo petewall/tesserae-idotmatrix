@@ -31,6 +31,8 @@ production Go source, `go.mod`, or `go.sum` changes; that release builds a
 container for `linux/arm64` and `linux/arm/v7`, pushes it to GHCR, and includes
 standalone Pi binaries with SHA256 checksums. Documentation, workflow,
 Kubernetes manifest, and Go test-only changes do not create a release.
+The container runtime image uses `scratch` (no shell); the release build copies
+in the CA certificate bundle for HTTPS Tesserae URLs.
 
 ## Direct display test
 
