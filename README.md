@@ -23,9 +23,11 @@ GOOS=linux GOARCH=arm GOARM=7 go build -o tesserae-idotmatrix-linux-armv7 .
 ```
 
 GitHub Actions runs formatting, vet, tests, and Pi cross-builds for every pull
-request. After a push to `main`, it runs those checks again, builds a container
-for `linux/arm64` and `linux/arm/v7`, pushes it to GHCR, and creates a GitHub
-release with standalone Pi binaries and SHA256 checksums.
+request. Every push to `main` runs those checks. A release is created only when
+production Go source, `go.mod`, or `go.sum` changes; that release builds a
+container for `linux/arm64` and `linux/arm/v7`, pushes it to GHCR, and includes
+standalone Pi binaries with SHA256 checksums. Documentation, workflow,
+Kubernetes manifest, and Go test-only changes do not create a release.
 
 ## Direct display test
 
@@ -80,15 +82,17 @@ handling is still a follow-up.
 
 ## Version bumps and releases
 
-Every push to `main` creates a release and increments the patch version. For
-merged pull requests, add one of these labels to select a larger bump:
+Every release-relevant push to `main` increments the patch version. For merged
+pull requests that change production Go or module files, add one of these
+labels to select a larger bump:
 
 - `bump-minor`: increment the minor version and reset patch to zero.
 - `bump-major`: increment the major version and reset minor and patch to zero.
 
 The first release uses [`VERSION`](VERSION) as its baseline (`0.2.0` today), so
 the first push to `main` releases `0.2.1`. After that, the latest `vX.Y.Z` Git
-tag is the version source. Direct pushes to `main` always get a patch bump.
+tag is the version source. Direct release-relevant pushes to `main` always get
+a patch bump.
 Applying both labels to one merged PR fails the release workflow so the
 ambiguity is visible.
 
