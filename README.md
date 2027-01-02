@@ -5,6 +5,9 @@ frames and sends them to a 64×64 iDotMatrix over BLE. The program uses Go's
 standard library for Tesserae HTTP and image decoding, plus the iDotMatrix BLE
 protocol package from [pracucci/idotmatrix-overclocked](https://github.com/pracucci/idotmatrix-overclocked).
 
+See [`operations/kubernetes`](operations/kubernetes) for an example deployment
+that uses the Raspberry Pi's host BlueZ service.
+
 ## Build and test
 
 Go 1.24 or newer is required.
