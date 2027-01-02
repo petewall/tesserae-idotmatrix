@@ -18,18 +18,15 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Check Go formatting
-        run: test -z "$(gofmt -l go)"
+        run: test -z "$(gofmt -l .)"
       - name: Vet Go code
-        working-directory: go
         run: go vet ./...
       - name: Test Go code
-        working-directory: go
         run: go test ./...
       - name: Cross-build for Raspberry Pi
-        working-directory: go
         run: |
           GOOS=linux GOARCH=arm64 go build -o /tmp/tesserae-idotmatrix-arm64 .
           GOOS=linux GOARCH=arm GOARM=7 go build -o /tmp/tesserae-idotmatrix-armv7 .

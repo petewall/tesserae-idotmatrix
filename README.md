@@ -10,7 +10,6 @@ protocol package from [pracucci/idotmatrix-overclocked](https://github.com/pracu
 Go 1.24 or newer is required.
 
 ```sh
-cd go
 go test ./...
 go vet ./...
 go build -o tesserae-idotmatrix .
@@ -32,7 +31,6 @@ ARMv7 binaries with SHA256 checksums.
 The display can be tested without Tesserae pairing or HTTP configuration:
 
 ```sh
-cd go
 go run . -test-pattern
 ```
 
@@ -46,15 +44,13 @@ Tesserae's **Settings → Devices → Add device → REST API** pairing flow.
 ```sh
 export TESSERAE_URL='https://tesserae.example'
 export TESSERAE_PAIRING_CODE='123456'
-cd go
 go run .
 ```
 
 Registration creates a 64×64 RGB client named `iDotMatrix 64x64 Go`. The
 returned per-device token is saved in `.token` with mode `0600`. Later runs use
-the saved token and need no pairing code. To reuse a token saved in the
-repository root, set `TESSERAE_TOKEN_FILE=../.token`. Bind a dashboard to the
-device in Tesserae.
+the saved token and need no pairing code. Bind a dashboard to the device in
+Tesserae.
 
 Configuration variables:
 
@@ -83,7 +79,7 @@ handling is still a follow-up.
 
 ## Version and releases
 
-The version is stored in [`go/VERSION`](go/VERSION) and embedded into the binary
+The version is stored in [`VERSION`](VERSION) and embedded into the binary
 for Tesserae registration. Update the version, commit it, tag the commit, and
 push the tag to create a release:
 

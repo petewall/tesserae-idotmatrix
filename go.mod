@@ -1,4 +1,4 @@
-module github.com/petewall/tesserae-idotmatrix/go
+module github.com/petewall/tesserae-idotmatrix
 
 go 1.24.0
 
