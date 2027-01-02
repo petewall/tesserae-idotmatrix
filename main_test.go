@@ -84,8 +84,8 @@ func TestRegisterSavesPrivateToken(t *testing.T) {
 	if manifest["panel_w"] != float64(64) || manifest["panel_h"] != float64(64) {
 		t.Fatalf("registered panel dimensions = %v x %v", manifest["panel_w"], manifest["panel_h"])
 	}
-	if manifest["fw_version"] != "0.2.0" {
-		t.Fatalf("fw_version = %v, want 0.2.0", manifest["fw_version"])
+	if manifest["fw_version"] != appVersion {
+		t.Fatalf("fw_version = %v, want %s", manifest["fw_version"], appVersion)
 	}
 	info, err := os.Stat(tokenPath)
 	if err != nil {

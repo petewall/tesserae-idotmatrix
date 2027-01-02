@@ -22,9 +22,10 @@ GOOS=linux GOARCH=arm64 go build -o tesserae-idotmatrix-linux-arm64 .
 GOOS=linux GOARCH=arm GOARM=7 go build -o tesserae-idotmatrix-linux-armv7 .
 ```
 
-GitHub Actions runs formatting, vet, tests, and both Pi cross-builds. Releases
-are cut by pushing a matching `vX.Y.Z` tag. The release includes ARM64 and
-ARMv7 binaries with SHA256 checksums.
+GitHub Actions runs formatting, vet, tests, and Pi cross-builds for every pull
+request. After a push to `main`, it runs those checks again, builds a container
+for `linux/arm64` and `linux/arm/v7`, pushes it to GHCR, and creates a GitHub
+release with standalone Pi binaries and SHA256 checksums.
 
 ## Direct display test
 
@@ -77,13 +78,21 @@ with `IDM-`. Frame images are resized to 64×64 using nearest-neighbor sampling.
 HTTP poll errors are logged and retried on the next interval; BLE reconnect
 handling is still a follow-up.
 
-## Version and releases
+## Version bumps and releases
 
-The version is stored in [`VERSION`](VERSION) and embedded into the binary
-for Tesserae registration. Update the version, commit it, tag the commit, and
-push the tag to create a release:
+Every push to `main` creates a release and increments the patch version. For
+merged pull requests, add one of these labels to select a larger bump:
 
-```sh
-git tag v0.2.0
-git push origin v0.2.0
-```
+- `bump-minor`: increment the minor version and reset patch to zero.
+- `bump-major`: increment the major version and reset minor and patch to zero.
+
+The first release uses [`VERSION`](VERSION) as its baseline (`0.2.0` today), so
+the first push to `main` releases `0.2.1`. After that, the latest `vX.Y.Z` Git
+tag is the version source. Direct pushes to `main` always get a patch bump.
+Applying both labels to one merged PR fails the release workflow so the
+ambiguity is visible.
+
+Each release is tagged `vX.Y.Z`; the matching container tag omits the `v`, for
+example `ghcr.io/petewall/tesserae-idotmatrix:0.2.1`. The workflow also pushes
+`latest` and a commit-SHA tag. Make the GHCR package public in its GitHub package
+settings if the cluster should pull it without registry credentials.

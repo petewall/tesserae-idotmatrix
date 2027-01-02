@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -29,8 +28,8 @@ const (
 	panelSize = 64
 )
 
-//go:embed VERSION
-var versionFile string
+// appVersion is replaced by release builds through -ldflags.
+var appVersion = "dev"
 
 type config struct {
 	baseURL      string
@@ -119,7 +118,7 @@ func register(ctx context.Context, client *http.Client, cfg config) (string, err
 		"rotation":   0,
 		"gamut":      "rgb24",
 		"name":       cfg.deviceName,
-		"fw_version": strings.TrimSpace(versionFile),
+		"fw_version": appVersion,
 	}
 	body, err := json.Marshal(manifest)
 	if err != nil {

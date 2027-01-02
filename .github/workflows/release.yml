@@ -2,14 +2,13 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -19,23 +18,145 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Verify tag matches project version
-        shell: bash
-        run: |
-          version="$(tr -d '\n' < VERSION)"
-          expected_tag="v${version}"
-          if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match project version ${expected_tag}" >&2
-            exit 1
-          fi
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Vet Go code
+        run: go vet ./...
+      - name: Test Go code
+        run: go test ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      bump: ${{ steps.version.outputs.bump }}
+    steps:
+      - name: Check out repository and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Choose version from merged PR labels
+        id: version
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+            const fs = require('node:fs');
+            const sha = context.sha;
+            const tagsAtCommit = execFileSync('git', ['tag', '--points-at', sha, '--list', 'v[0-9]*'], { encoding: 'utf8' })
+              .trim().split('\n').filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+            // Re-runs of a completed push should reuse its release tag.
+            if (tagsAtCommit.length) {
+              const version = tagsAtCommit.at(-1).slice(1);
+              core.setOutput('version', version);
+              core.setOutput('bump', 'existing');
+              return;
+            }
+
+            const latestTag = execFileSync('git', ['tag', '--list', 'v[0-9]*', '--sort=-version:refname'], { encoding: 'utf8' })
+              .trim().split('\n').filter(Boolean)[0];
+            const previous = latestTag ? latestTag.slice(1) : fs.readFileSync('VERSION', 'utf8').trim();
+            const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(previous);
+            if (!match) throw new Error(`Invalid previous version: ${previous}`);
+            let [majorVersion, minorVersion, patchVersion] = match.slice(1).map(Number);
+
+            const associated = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: sha,
+            });
+            const mergedPRs = associated.data.filter(pr => pr.merged_at && pr.base.ref === 'main');
+            const labels = new Set(mergedPRs.flatMap(pr => pr.labels.map(label => label.name)));
+            const wantsMinor = labels.has('bump-minor');
+            const wantsMajor = labels.has('bump-major');
+            if (wantsMinor && wantsMajor) throw new Error('Merged PR has both bump-minor and bump-major labels');
+
+            let bump = 'patch';
+            if (wantsMajor) {
+              majorVersion += 1;
+              minorVersion = 0;
+              patchVersion = 0;
+              bump = 'major';
+            } else if (wantsMinor) {
+              minorVersion += 1;
+              patchVersion = 0;
+              bump = 'minor';
+            } else {
+              patchVersion += 1;
+            }
+            const version = `${majorVersion}.${minorVersion}.${patchVersion}`;
+            core.setOutput('version', version);
+            core.setOutput('bump', bump);
+            core.info(`Bumping ${previous} to ${version} (${bump})`);
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
       - name: Build Raspberry Pi binaries
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o dist/tesserae-idotmatrix-linux-arm64 .
-          GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags='-s -w' -o dist/tesserae-idotmatrix-linux-armv7 .
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.appVersion=${VERSION}" -o dist/tesserae-idotmatrix-linux-arm64 .
+          GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w -X main.appVersion=${VERSION}" -o dist/tesserae-idotmatrix-linux-armv7 .
           cd dist
           sha256sum tesserae-idotmatrix-* > SHA256SUMS
-      - name: Create GitHub release
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64,linux/arm/v7
+          push: true
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.version }}
+            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}:latest
+
+      - name: Create version tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --verify-tag
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="v${VERSION}"
+          if ! git rev-parse "${tag}" >/dev/null 2>&1; then
+            git tag "${tag}" "${GITHUB_SHA}"
+            git push origin "${tag}"
+          fi
+          if ! gh release view "${tag}" >/dev/null 2>&1; then
+            gh release create "${tag}" dist/* --generate-notes --verify-tag
+          fi
+
+      - name: Summarize release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUMP: ${{ steps.version.outputs.bump }}
+        run: |
+          {
+            echo "### Released v${VERSION} (${BUMP} bump)"
+            echo "- Image: \`ghcr.io/${GITHUB_REPOSITORY}:${VERSION}\` (linux/arm64, linux/arm/v7)"
+            echo "- GitHub release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
+          } >> "${GITHUB_STEP_SUMMARY}"
