@@ -78,7 +78,9 @@ On Linux the Go BLE package talks to BlueZ over D-Bus. Run BlueZ on the Pi host
 and let the pod connect to the host system-bus socket. Running a second
 `bluetoothd` sidecar would compete with the host daemon for the same Bluetooth
 adapter. The eventual pod needs a hostPath mount of
-`/run/dbus/system_bus_socket` and host D-Bus policy that permits the client.
+`/run/dbus/system_bus_socket` at `/var/run/dbus/system_bus_socket` inside the
+container, plus host D-Bus policy that permits the client. The Go BLE library
+uses the `/var/run` socket path directly.
 
 The bridge connects to the first nearby display advertising a name that starts
 with `IDM-`. Frame images are resized to 64×64 using nearest-neighbor sampling.
