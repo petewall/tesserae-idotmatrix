@@ -25,7 +25,8 @@ import (
 )
 
 const (
-	panelSize = 64
+	panelSize      = 64
+	statusInterval = 30 * time.Second
 )
 
 // appVersion is replaced by release builds through -ldflags.
@@ -167,6 +168,44 @@ func loadToken(path string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
+func postStatus(ctx context.Context, client *http.Client, cfg config, token string) error {
+	statusURL := cfg.baseURL + "/api/v1/device/" + url.PathEscape(cfg.deviceID) + "/status"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, statusURL, bytes.NewReader([]byte("{}")))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return nil
+}
+
+func heartbeat(ctx context.Context, client *http.Client, cfg config, token string) {
+	if err := postStatus(ctx, client, cfg, token); err != nil && ctx.Err() == nil {
+		fmt.Fprintf(os.Stderr, "Tesserae status heartbeat failed: %v\n", err)
+	}
+	ticker := time.NewTicker(statusInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := postStatus(ctx, client, cfg, token); err != nil && ctx.Err() == nil {
+				fmt.Fprintf(os.Stderr, "Tesserae status heartbeat failed: %v\n", err)
+			}
+		}
+	}
+}
+
 func pollOnce(ctx context.Context, client *http.Client, display rgbDisplay, cfg config, token, etag string) (string, error) {
 	frameURL := cfg.baseURL + "/api/v1/device/" + url.PathEscape(cfg.deviceID) + "/frame"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, frameURL, nil)
@@ -272,6 +311,17 @@ func run(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
+
+	heartbeatCtx, cancelHeartbeat := context.WithCancel(ctx)
+	heartbeatDone := make(chan struct{})
+	go func() {
+		defer close(heartbeatDone)
+		heartbeat(heartbeatCtx, client, cfg, token)
+	}()
+	defer func() {
+		cancelHeartbeat()
+		<-heartbeatDone
+	}()
 
 	device := protocol.NewDevice(log.NewNopLogger())
 	if err := device.Connect(""); err != nil {

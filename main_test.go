@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -93,6 +94,35 @@ func TestRegisterSavesPrivateToken(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("token permissions = %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestPostStatusSendsAuthenticatedHeartbeat(t *testing.T) {
+	var gotAuth, gotContentType, gotBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/device/test_display/status" {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		gotAuth = r.Header.Get("Authorization")
+		gotContentType = r.Header.Get("Content-Type")
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+		}
+		gotBody = string(body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	cfg := config{baseURL: server.URL, deviceID: "test_display"}
+	if err := postStatus(context.Background(), server.Client(), cfg, "device-token"); err != nil {
+		t.Fatal(err)
+	}
+	if gotAuth != "Bearer device-token" {
+		t.Fatalf("authorization = %q", gotAuth)
+	}
+	if gotContentType != "application/json" || gotBody != "{}" {
+		t.Fatalf("content type/body = %q/%q", gotContentType, gotBody)
 	}
 }
 

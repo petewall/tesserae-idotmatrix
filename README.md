@@ -82,8 +82,10 @@ adapter. The eventual pod needs a hostPath mount of
 
 The bridge connects to the first nearby display advertising a name that starts
 with `IDM-`. Frame images are resized to 64×64 using nearest-neighbor sampling.
-HTTP poll errors are logged and retried on the next interval; BLE reconnect
-handling is still a follow-up.
+The client posts a Tesserae status heartbeat on startup and every 30 seconds so
+the device remains marked as seen even when the current frame does not change.
+HTTP poll and heartbeat errors are logged and retried; BLE reconnect handling
+is still a follow-up.
 
 ## Version bumps and releases
 
