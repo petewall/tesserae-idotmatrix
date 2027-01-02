@@ -1,95 +1,93 @@
-# Tesserae → iDotMatrix PoC
+# Tesserae iDotMatrix bridge
 
-Laptop-run bridge for a 64×64 iDotMatrix display. It registers as a Tesserae
-PNG client, polls the device frame endpoint, and sends each new PNG to the
-display over BLE.
+This repository contains the Go client that polls Tesserae for rendered PNG
+frames and sends them to a 64×64 iDotMatrix over BLE. The program uses Go's
+standard library for Tesserae HTTP and image decoding, plus the iDotMatrix BLE
+protocol package from [pracucci/idotmatrix-overclocked](https://github.com/pracucci/idotmatrix-overclocked).
 
-## Setup
+## Build and test
 
-This needs Python 3.12–3.14 and a laptop Bluetooth adapter. The iDotMatrix library
-uses Bleak for Bluetooth discovery and communication.
+Go 1.24 or newer is required.
 
 ```sh
-cd ~/src/petewall/tesserae-idotmatrix
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+cd go
+go test ./...
+go vet ./...
+go build -o tesserae-idotmatrix .
 ```
 
-If you use `direnv`, run `direnv allow` once in the project directory; `.envrc`
-will activate the virtual environment and set the local Tesserae URL.
+Cross-compile for Raspberry Pi Ubuntu or Raspberry Pi OS:
 
-Issue a REST pairing code in Tesserae under **Settings → Devices → Add device
-→ REST API**. Then run:
+```sh
+GOOS=linux GOARCH=arm64 go build -o tesserae-idotmatrix-linux-arm64 .
+GOOS=linux GOARCH=arm GOARM=7 go build -o tesserae-idotmatrix-linux-armv7 .
+```
+
+GitHub Actions runs formatting, vet, tests, and both Pi cross-builds. Releases
+are cut by pushing a matching `vX.Y.Z` tag. The release includes ARM64 and
+ARMv7 binaries with SHA256 checksums.
+
+## Direct display test
+
+The display can be tested without Tesserae pairing or HTTP configuration:
+
+```sh
+cd go
+go run . -test-pattern
+```
+
+This sends a 64×64 rainbow pattern with a white X.
+
+## Configure the bridge
+
+Set `TESSERAE_URL`. On first run, also set `TESSERAE_PAIRING_CODE` from
+Tesserae's **Settings → Devices → Add device → REST API** pairing flow.
 
 ```sh
 export TESSERAE_URL='https://tesserae.example'
 export TESSERAE_PAIRING_CODE='123456'
-python bridge.py
+cd go
+go run .
 ```
 
-On first run the bridge registers `idotmatrix_64x64` as `pi_png_client` with a
-64×64 RGB panel. Tesserae returns a per-device token, which the bridge saves to
-`.token` (ignored by git). Later runs use that token and do not need a pairing
-code. Bind a dashboard to the device in Tesserae. Once a frame is available,
-the bridge downloads and displays it; unchanged frames are skipped.
+Registration creates a 64×64 RGB client named `iDotMatrix 64x64 Go`. The
+returned per-device token is saved in `.token` with mode `0600`. Later runs use
+the saved token and need no pairing code. To reuse a token saved in the
+repository root, set `TESSERAE_TOKEN_FILE=../.token`. Bind a dashboard to the
+device in Tesserae.
 
-The `pi_png_client` kind needs to be present in the Tesserae server's
-`devices/` directory. If this Tesserae instance uses a different PNG client
-kind, set `TESSERAE_KIND` to that plugin id.
+Configuration variables:
 
-## Direct display test
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TESSERAE_URL` | required | Tesserae base URL |
+| `TESSERAE_PAIRING_CODE` | empty | One-time registration code |
+| `TESSERAE_DEVICE_ID` | `idotmatrix_64x64` | Tesserae device ID |
+| `TESSERAE_KIND` | `pi_png_client` | Tesserae client kind |
+| `TESSERAE_DEVICE_NAME` | `iDotMatrix 64x64 Go` | Display name in Tesserae |
+| `TESSERAE_POLL_SECONDS` | `5` | Frame poll interval |
+| `TESSERAE_TOKEN_FILE` | `.token` | Local token file path |
 
-To test BLE without Tesserae pairing, run:
+## Bluetooth on a Raspberry Pi
+
+On Linux the Go BLE package talks to BlueZ over D-Bus. Run BlueZ on the Pi host
+and let the pod connect to the host system-bus socket. Running a second
+`bluetoothd` sidecar would compete with the host daemon for the same Bluetooth
+adapter. The eventual pod needs a hostPath mount of
+`/run/dbus/system_bus_socket` and host D-Bus policy that permits the client.
+
+The bridge connects to the first nearby display advertising a name that starts
+with `IDM-`. Frame images are resized to 64×64 using nearest-neighbor sampling.
+HTTP poll errors are logged and retried on the next interval; BLE reconnect
+handling is still a follow-up.
+
+## Version and releases
+
+The version is stored in [`go/VERSION`](go/VERSION) and embedded into the binary
+for Tesserae registration. Update the version, commit it, tag the commit, and
+push the tag to create a release:
 
 ```sh
-python test_pattern.py
+git tag v0.2.0
+git push origin v0.2.0
 ```
-
-The script connects to the first discoverable iDotMatrix and sends a generated
-64×64 color grid.
-
-The Tesserae bridge currently assumes its PNG is already 64×64. Panel fit,
-rotation, saturation, and reconnect behavior can be tuned after confirming
-that the first frame reaches the display.
-
-## Tests
-
-Run the unit tests and mocked Tesserae-to-display integration test with the
-standard library test runner:
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-The integration test uses an in-memory Tesserae HTTP server and a fake display,
-so it does not require a running Tesserae instance or Bluetooth hardware.
-
-## Go spike
-
-A parallel Go implementation lives in [`go/`](go/README.md). It uses the
-iDotMatrix protocol package from the 64×64 Go reference implementation and can
-be cross-compiled for the Pi without a Python runtime. The Go tests use a fake
-display and a local HTTP test server.
-
-## Linting and releases
-
-Install the development dependencies with:
-
-```sh
-python -m pip install -r requirements-dev.txt
-```
-
-CI runs `ruff check .` and the unit/integration tests on pushes to `main` and
-pull requests. Dependabot checks Python and GitHub Actions dependencies weekly.
-
-The project version is in [version.py](version.py). To cut a release, update
-`__version__`, commit the change, create the matching `vX.Y.Z` tag, and push it:
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The release workflow verifies the tag against `version.py` and creates a GitHub
-release with generated release notes.

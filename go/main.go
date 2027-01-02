@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"image"
 	_ "image/png"
@@ -24,9 +26,11 @@ import (
 )
 
 const (
-	panelSize  = 64
-	appVersion = "0.1.0-go-spike"
+	panelSize = 64
 )
+
+//go:embed VERSION
+var versionFile string
 
 type config struct {
 	baseURL      string
@@ -115,7 +119,7 @@ func register(ctx context.Context, client *http.Client, cfg config) (string, err
 		"rotation":   0,
 		"gamut":      "rgb24",
 		"name":       cfg.deviceName,
-		"fw_version": appVersion,
+		"fw_version": strings.TrimSpace(versionFile),
 	}
 	body, err := json.Marshal(manifest)
 	if err != nil {
@@ -148,6 +152,9 @@ func register(ctx context.Context, client *http.Client, cfg config) (string, err
 		return "", err
 	}
 	if err := os.WriteFile(cfg.tokenFile, []byte(result.Token+"\n"), 0600); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(cfg.tokenFile, 0600); err != nil {
 		return "", err
 	}
 	return result.Token, nil
@@ -297,7 +304,48 @@ func run(ctx context.Context, cfg config) error {
 	}
 }
 
+func makeTestPattern() []byte {
+	colors := [8][3]byte{
+		{255, 0, 0}, {255, 128, 0}, {255, 255, 0}, {0, 255, 0},
+		{0, 255, 255}, {0, 80, 255}, {128, 0, 255}, {255, 0, 255},
+	}
+	pixels := make([]byte, panelSize*panelSize*3)
+	for y := 0; y < panelSize; y++ {
+		for x := 0; x < panelSize; x++ {
+			color := colors[y/(panelSize/len(colors))]
+			if x == y || x+y == panelSize-1 || x == 0 || y == 0 || x == panelSize-1 || y == panelSize-1 {
+				color = [3]byte{255, 255, 255}
+			}
+			index := (y*panelSize + x) * 3
+			copy(pixels[index:index+3], color[:])
+		}
+	}
+	return pixels
+}
+
+func runTestPattern() error {
+	device := protocol.NewDevice(log.NewNopLogger())
+	if err := device.Connect(""); err != nil {
+		return fmt.Errorf("connect to iDotMatrix: %w", err)
+	}
+	defer device.Disconnect()
+	if err := (&iDotDisplay{device: device}).ShowRGB(makeTestPattern()); err != nil {
+		return err
+	}
+	fmt.Println("64×64 color test pattern sent")
+	return nil
+}
+
 func main() {
+	testPattern := flag.Bool("test-pattern", false, "send a 64x64 color test pattern to the iDotMatrix and exit")
+	flag.Parse()
+	if *testPattern {
+		if err := runTestPattern(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg, err := configFromEnv()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

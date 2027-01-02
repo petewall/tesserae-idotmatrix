@@ -84,8 +84,8 @@ func TestRegisterSavesPrivateToken(t *testing.T) {
 	if manifest["panel_w"] != float64(64) || manifest["panel_h"] != float64(64) {
 		t.Fatalf("registered panel dimensions = %v x %v", manifest["panel_w"], manifest["panel_h"])
 	}
-	if manifest["fw_version"] != appVersion {
-		t.Fatalf("fw_version = %v, want %s", manifest["fw_version"], appVersion)
+	if manifest["fw_version"] != "0.2.0" {
+		t.Fatalf("fw_version = %v, want 0.2.0", manifest["fw_version"])
 	}
 	info, err := os.Stat(tokenPath)
 	if err != nil {
@@ -174,5 +174,28 @@ func TestDefaultPollInterval(t *testing.T) {
 	}
 	if cfg.pollInterval != 5*time.Second {
 		t.Fatalf("poll interval = %s", cfg.pollInterval)
+	}
+}
+
+func TestGeneratedTestPatternIsRainbowWithWhiteX(t *testing.T) {
+	pixels := makeTestPattern()
+	if got, want := len(pixels), panelSize*panelSize*3; got != want {
+		t.Fatalf("pattern buffer size = %d, want %d", got, want)
+	}
+	pixelAt := func(x, y int) []byte {
+		index := (y*panelSize + x) * 3
+		return pixels[index : index+3]
+	}
+	if got := pixelAt(10, 4); !bytes.Equal(got, []byte{255, 0, 0}) {
+		t.Fatalf("first stripe pixel = %v", got)
+	}
+	if got := pixelAt(10, 12); !bytes.Equal(got, []byte{255, 128, 0}) {
+		t.Fatalf("second stripe pixel = %v", got)
+	}
+	if got := pixelAt(32, 32); !bytes.Equal(got, []byte{255, 255, 255}) {
+		t.Fatalf("cross pixel = %v", got)
+	}
+	if got := pixelAt(0, 20); !bytes.Equal(got, []byte{255, 255, 255}) {
+		t.Fatalf("border pixel = %v", got)
 	}
 }
